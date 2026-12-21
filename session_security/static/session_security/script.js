@@ -14,7 +14,7 @@ if (window.yourlabs == undefined) window.yourlabs = {};
 //   leave a page with unsaved form data. Setting this will enable an
 //   onbeforeunload handler that doesn't block expire().
 // - events: a list of event types to watch for activity updates.
-// - returnToUrl: a url to redirect users to expired sessions to. If this is not defined we just reload the page
+// - returnToUrl: a url to redirect users to expired sessions to. If this is not defined we load the current url again (with GET)
 yourlabs.SessionSecurity = function(options) {
     // **HTML element** that should show to warn the user that his session will
     // expire.
@@ -40,6 +40,18 @@ yourlabs.SessionSecurity = function(options) {
         }
     }
 
+    // Once the session has expired, no other beforeunload handler on the
+    // page (an editor, a form guard...) may cancel leaving it: the browser
+    // would ask "Leave page?" and keep the page, with its data, on screen.
+    // A capturing listener on window runs before non-capturing ones and
+    // before window.onbeforeunload.
+    var self = this;
+    window.addEventListener('beforeunload', function(e) {
+        if (self.expired) {
+            e.stopImmediatePropagation();
+        }
+    }, true);
+
     // Initialize timers.
     this.apply()
 
@@ -62,7 +74,11 @@ yourlabs.SessionSecurity.prototype = {
         } else if (this.returnToUrl !== undefined) {
             window.location.href = this.returnToUrl;
         } else {
-            window.location.reload();
+            // Not location.reload(): reloading a page that is the result of
+            // a POST submits the form again, and the browser asks the user to
+            // confirm that, keeping the page on screen. A GET to the same url
+            // lets the middleware log the user out.
+            window.location.replace(window.location.href.split('#')[0]);
         }
     },
 
